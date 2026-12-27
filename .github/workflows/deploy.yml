@@ -1,0 +1,48 @@
+name: Deploy to Cloudflare Workers
+
+# Builds on Linux and deploys. Do NOT build this project on Windows:
+# the OpenNext adapter bakes absolute host paths into the bundle there, and
+# the Worker then fails at runtime with
+#   "Module not found: d:/.../@vercel/og/yoga.wasm?module"
+# OpenNext prints "OpenNext is not fully compatible with Windows" for this reason.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # scripts/generate-lastmod.mjs derives <lastmod> from git history,
+          # so it needs the full history, not a shallow clone.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (Next + OpenNext Cloudflare)
+        # Supabase vars are required at BUILD time: blog pages are prerendered
+        # from the database during `next build`.
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run cf:build
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
