@@ -4,18 +4,27 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   // nodejs_compat: the Next server uses Node built-ins (crypto, stream, buffer).
-  // global_fetch_strictly_public: recommended by the OpenNext adapter template.
+  // global_fetch_strictly_public: per the OpenNext adapter's own template.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
 
-  // The Next server (~37 MB) must NOT be inlined into the startup bundle.
-  // worker.js already loads it lazily via `await import(...)` on first request,
-  // but wrangler would otherwise inline it, so the whole server gets parsed at
-  // startup and the deploy is rejected with:
+  // ---------------------------------------------------------------------
+  // DO NOT add "find_additional_modules" / "rules" to split the server
+  // bundle into separate modules.
+  //
+  // It looks like the fix for the deploy-time rejection
   //   "Script startup exceeded CPU time limit" [code: 10021]
-  // Uploading .mjs files as separate modules keeps startup parsing tiny.
-  "base_dir": ".open-next",
-  "find_additional_modules": true,
-  "rules": [{ "type": "ESModule", "globs": ["**/*.mjs"] }],
+  // because it drops the startup-parsed bundle from ~37 MB to ~1.6 MB.
+  // But externalising the Next server breaks esbuild's CommonJS interop:
+  // the `require` shim stays in the entry bundle, so every request then
+  // dies at runtime with HTTP 500 / 1101:
+  //   ReferenceError: require is not defined
+  //     at next/dist/server/dev/browser-logs/file-logger.js
+  //     at next/dist/server/node-environment.js
+  //
+  // Verified both ways against workerd: inlined => 200, split => 500.
+  // If 10021 reappears, retry the deploy (it is intermittent) or reduce
+  // the server bundle, rather than reaching for module splitting.
+  // ---------------------------------------------------------------------
 
   "assets": {
     "directory": ".open-next/assets",
