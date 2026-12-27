@@ -3,8 +3,20 @@
   "name": "spaintaxi",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
-  // Next.js server code relies on Node built-ins (crypto, stream, buffer...).
-  "compatibility_flags": ["nodejs_compat"],
+  // nodejs_compat: the Next server uses Node built-ins (crypto, stream, buffer).
+  // global_fetch_strictly_public: recommended by the OpenNext adapter template.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+
+  // The Next server (~37 MB) must NOT be inlined into the startup bundle.
+  // worker.js already loads it lazily via `await import(...)` on first request,
+  // but wrangler would otherwise inline it, so the whole server gets parsed at
+  // startup and the deploy is rejected with:
+  //   "Script startup exceeded CPU time limit" [code: 10021]
+  // Uploading .mjs files as separate modules keeps startup parsing tiny.
+  "base_dir": ".open-next",
+  "find_additional_modules": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.mjs"] }],
+
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
